@@ -473,6 +473,25 @@ textarea.input.arabic{font-family:var(--font-ar);font-size:1.45rem;line-height:1
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms !important;transition-duration:.001ms !important}
 }
+
+/* Admin login additions */
+.pw-wrap{position:relative;display:flex;align-items:center}
+.pw-wrap .input{padding-right:46px}
+.pw-toggle{position:absolute;right:6px;width:36px;height:36px;border:0;border-radius:999px;background:transparent;color:var(--ink-3);display:grid;place-items:center;cursor:pointer}
+.pw-toggle:hover{color:var(--ink);background:var(--paper-2)}
+.auth-form .fgroup{margin-bottom:12px}
+.auth-err{margin-bottom:12px}
+.cred-hint{font-size:.78rem;color:var(--ink-3);margin:10px 0 0;text-align:center}
+.cred-hint code{font-family:var(--font-mono);font-size:.9em;background:var(--paper-2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--ink-2)}
+.subtabs{display:flex;gap:2px;padding:4px;border-radius:999px;background:var(--paper-2);border:1px solid var(--line);width:max-content;max-width:100%;margin-bottom:16px;flex-wrap:wrap}
+.subtab{border:0;background:transparent;font:inherit;font-size:.84rem;font-weight:600;color:var(--ink-2);padding:7px 15px;border-radius:999px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.subtab.is-on{background:var(--seg-on);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.subtab .n{font-size:.7rem;font-weight:700;background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent-line);border-radius:999px;padding:0 7px;line-height:1.5}
+.backup-card{padding:22px 24px;display:flex;flex-direction:column;gap:14px;max-width:760px}
+.backup-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.backup-card h3{font-family:var(--font-display);font-size:1.35rem;font-weight:700;margin:0}
+.backup-card p{margin:0;color:var(--ink-2);font-size:.88rem;line-height:1.55}
+@media (max-width:560px){.subtab{padding:6px 11px;font-size:.8rem}}
 </style>
 </head>
 <body>
@@ -636,7 +655,9 @@ textarea.input.arabic{font-family:var(--font-ar);font-size:1.45rem;line-height:1
     arrowL: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
     check: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5 10-11"/></svg>',
     lock: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>',
-    plus: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>'
+    plus: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    eye: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',
+    eyeOff: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/><path d="M4 4l16 16"/></svg>'
   };
 
   /* ------------------------------------------------------------------
@@ -715,103 +736,18 @@ textarea.input.arabic{font-family:var(--font-ar);font-size:1.45rem;line-height:1
   }
 
   /* ------------------------------------------------------------------
-     Duas: local store + optional Supabase cloud
+     Duas — stored on this device (works everywhere, including previews)
      ------------------------------------------------------------------ */
-  var Cloud = (function () {
-    var client = null, sdkPromise = null, session = { user: null, isAdmin: false };
-
-    function cfg() { return store.get('alm_cloud', null); }
-    function configured() { var c = cfg(); return !!(c && c.url && c.key); }
-
-    function loadSdk() {
-      if (window.supabase && typeof window.supabase.createClient === 'function') return Promise.resolve();
-      if (sdkPromise) return sdkPromise;
-      sdkPromise = new Promise(function (resolve, reject) {
-        var s = document.createElement('script');
-        s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
-        s.onload = function () { resolve(); };
-        s.onerror = function () { sdkPromise = null; reject(new Error('Could not load the cloud library — check your internet connection.')); };
-        document.head.appendChild(s);
-      });
-      return sdkPromise;
-    }
-
-    function getClient() {
-      if (client) return Promise.resolve(client);
-      if (!configured()) return Promise.reject(new Error('Cloud sync is not set up.'));
-      return loadSdk().then(function () {
-        var c = cfg();
-        var persist = true;
-        try { localStorage.getItem('x'); } catch (e) { persist = false; }
-        client = window.supabase.createClient(c.url, c.key, { auth: { persistSession: persist, autoRefreshToken: true } });
-        return client;
-      });
-    }
-
-    function refreshSession() {
-      return getClient().then(function (sb) {
-        return sb.auth.getSession().then(function (r) {
-          var u = r && r.data && r.data.session && r.data.session.user;
-          if (!u) { session = { user: null, isAdmin: false }; return session; }
-          return sb.from('user_roles').select('role').eq('user_id', u.id).eq('role', 'admin').maybeSingle().then(function (q) {
-            session = { user: u, isAdmin: !!(q && q.data) };
-            return session;
-          });
-        });
-      }).catch(function () { session = { user: null, isAdmin: false }; return session; });
-    }
-
-    function signIn(email, password) {
-      return getClient().then(function (sb) {
-        return sb.auth.signInWithPassword({ email: email, password: password }).then(function (r) {
-          if (r.error) throw r.error;
-          return refreshSession().then(function (s) {
-            if (!s.isAdmin) { return sb.auth.signOut().then(function () { throw new Error('This account is not an administrator.'); }); }
-            return s;
-          });
-        });
-      });
-    }
-    function signOut() {
-      if (!client) { session = { user: null, isAdmin: false }; return Promise.resolve(); }
-      return client.auth.signOut().then(function () { session = { user: null, isAdmin: false }; });
-    }
-    function disconnect() { try { store.set('alm_cloud', null); } catch (e) {} client = null; session = { user: null, isAdmin: false }; }
-    function connect(url, key) { client = null; store.set('alm_cloud', { url: url.replace(/\/+$/, ''), key: key }); }
-
-    function wrap(p) {
-      return p.then(function (r) { if (r.error) throw r.error; return r.data; });
-    }
-    function listDuas() {
-      return getClient().then(function (sb) {
-        return wrap(sb.from('duas').select('id,title,category,arabic_text,transliteration,english_translation,reference,created_at,updated_at').order('created_at', { ascending: false }));
-      });
-    }
-    function createDua(row) { return getClient().then(function (sb) { return wrap(sb.from('duas').insert([row]).select().single()); }); }
-    function updateDua(id, row) { return getClient().then(function (sb) { return wrap(sb.from('duas').update(row).eq('id', id).select().single()); }); }
-    function deleteDua(id) { return getClient().then(function (sb) { return wrap(sb.from('duas').delete().eq('id', id)); }); }
-
-    return {
-      configured: configured, connect: connect, disconnect: disconnect,
-      refreshSession: refreshSession, signIn: signIn, signOut: signOut,
-      listDuas: listDuas, createDua: createDua, updateDua: updateDua, deleteDua: deleteDua,
-      session: function () { return session; },
-      clientReady: function () { return !!client; }
-    };
-  })();
-
+  function makeId() {
+    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+    return 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
   function localDuas() { return store.get('alm_duas', []); }
   function setLocalDuas(list) { store.set('alm_duas', list); state.duas = list; }
 
   function loadDuas() {
-    if (Cloud.configured()) {
-      return Cloud.listDuas().then(function (rows) {
-        state.duaSource = 'cloud'; state.duas = rows || [];
-      }).catch(function () {
-        state.duaSource = 'local'; state.duas = localDuas();
-      });
-    }
-    state.duaSource = 'local'; state.duas = localDuas();
+    state.duaSource = 'local';
+    state.duas = localDuas();
     return Promise.resolve();
   }
 
@@ -831,15 +767,8 @@ textarea.input.arabic{font-family:var(--font-ar);font-size:1.45rem;line-height:1
     if (!out.reference) throw new Error('Please add a reference or source.');
     return out;
   }
-  function newId() {
-    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
-    return 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  }
   function saveDua(payload, id) {
     var row = validateDua(payload);
-    if (Cloud.configured()) {
-      return id ? Cloud.updateDua(id, row) : Cloud.createDua(row);
-    }
     var list = localDuas(), now = new Date().toISOString();
     if (id) {
       var idx = -1;
@@ -847,13 +776,12 @@ textarea.input.arabic{font-family:var(--font-ar);font-size:1.45rem;line-height:1
       if (idx === -1) throw new Error('That dua no longer exists.');
       list[idx] = Object.assign({}, list[idx], row, { updated_at: now });
     } else {
-      list.unshift(Object.assign({ id: newId(), created_at: now, updated_at: now }, row));
+      list.unshift(Object.assign({ id: makeId(), created_at: now, updated_at: now }, row));
     }
     setLocalDuas(list);
     return Promise.resolve();
   }
   function removeDua(id) {
-    if (Cloud.configured()) return Cloud.deleteDua(id);
     setLocalDuas(localDuas().filter(function (d) { return d.id !== id; }));
     return Promise.resolve();
   }
@@ -1616,115 +1544,192 @@ textarea.input.arabic{font-family:var(--font-ar);font-size:1.45rem;line-height:1
   }
 
   /* ------------------------------------------------------------------
-     ADMIN
+     ADMIN — sign in with the credentials set in AdminAuth below
      ------------------------------------------------------------------ */
-  function renderAdmin() {
-    var sess = Cloud.session();
-    var configured = Cloud.configured();
-    var statusText, statusHtml;
-    if (configured) {
-      statusText = sess.isAdmin ? 'Connected to the cloud as ' + esc(sess.user && sess.user.email) : 'Cloud is connected — sign in to manage duas.';
-    } else {
-      statusText = 'Local mode — duas are saved in this browser on this device.';
+  var AdminAuth = (function () {
+    /* ─────────────────────────────────────────────────────────────
+       SET YOUR ADMIN LOGIN HERE (change before sharing the file)
+       ───────────────────────────────────────────────────────────── */
+    var USERNAME = 'admin';
+    var PASSWORD = 'almaktabah2026';
+    /* ──────────────────────────────────────────────────────────── */
+    var KEY = 'alm_admin_session';
+    var SESSION_MS = 12 * 60 * 60 * 1000; /* stay signed in for 12 hours */
+
+    function current() {
+      var s = store.get(KEY, null);
+      if (s && s.u === USERNAME && s.until && Date.now() < s.until) return true;
+      return false;
     }
+    function signIn(u, p) {
+      var userOk = String(u || '').trim().toLowerCase() === USERNAME.toLowerCase();
+      var passOk = String(p || '') === PASSWORD;
+      if (!userOk || !passOk) return false;
+      store.set(KEY, { u: USERNAME, until: Date.now() + SESSION_MS });
+      return true;
+    }
+    function signOut() { store.set(KEY, null); }
+    return { current: current, signIn: signIn, signOut: signOut };
+  })();
+
+  var editingDuaId = null;
+  var pendingDeleteDua = null;
+
+  function umaDateLabel(iso) {
+    if (!iso) return '';
+    try { return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); }
+    catch (e) { return ''; }
+  }
+
+  function renderAdmin() {
+    if (!AdminAuth.current()) { renderAdminLogin(); return; }
+
     view.innerHTML =
       '<div class="container page">' +
         '<div class="admin-head">' +
           '<div>' +
             '<p class="eyebrow">Admin</p>' +
-            '<h1 class="admin-title">Dua Manager</h1>' +
-            '<p class="admin-sub" id="adminStatus">' + statusText + '</p>' +
+            '<h1 class="admin-title">Admin Panel</h1>' +
+            '<p class="admin-sub">Signed in as <strong>admin</strong> · duas are saved on this device</p>' +
           '</div>' +
-          '<div class="row-end row" id="adminHeadActions"></div>' +
-        '</div>' +
-        '<div class="toolbar">' +
-          '<div class="seg" role="group" aria-label="Admin sections">' +
-            '<button type="button" data-at="duas">Duas</button>' +
-            '<button type="button" data-at="cloud">Cloud sync</button>' +
+          '<div class="row row-end">' +
+            '<button type="button" class="btn btn-outline" id="adminSignOutBtn">Sign out</button>' +
           '</div>' +
-          '<div class="toolbar-right"><span class="count">The 99 Names and the Qur’an are read-only for everyone</span></div>' +
         '</div>' +
         '<div id="adminBody"></div>' +
       '</div>';
 
-    $$('[data-at]').forEach(function (b) {
-      b.classList.toggle('is-on', b.getAttribute('data-at') === state.ui.adminTab);
-      b.addEventListener('click', function () {
-        state.ui.adminTab = b.getAttribute('data-at');
-        $$('[data-at]').forEach(function (x) { x.classList.toggle('is-on', x === b); });
-        renderAdminBody();
-      });
+    $('#adminSignOutBtn').addEventListener('click', function () {
+      AdminAuth.signOut();
+      toast('Signed out.');
+      render('/admin', { force: true });
     });
-    renderAdminHeadActions();
     renderAdminBody();
   }
 
-  function renderAdminHeadActions() {
-    var box = $('#adminHeadActions'); if (!box) return;
-    var sess = Cloud.session(), configured = Cloud.configured();
-    var html = '';
-    if (state.ui.adminTab === 'duas') html += '<button type="button" class="btn btn-primary" data-add-dua>' + IC.plus + ' Add dua</button>';
-    if (configured && sess.isAdmin) html += '<button type="button" class="btn btn-outline" data-cloud-signout>Sign out</button>';
-    box.innerHTML = html;
-    var add = box.querySelector('[data-add-dua]');
-    if (add) add.addEventListener('click', function () { openDuaForm(null); });
-    var so = box.querySelector('[data-cloud-signout]');
-    if (so) so.addEventListener('click', function () {
-      Cloud.signOut().then(function () { toast('Signed out.'); renderAdmin(); });
+  /* ---------- login screen ---------- */
+  function renderAdminLogin() {
+    view.innerHTML =
+      '<div class="auth">' +
+        '<div class="card auth-card">' +
+          '<span class="auth-ic">' + IC.lock + '</span>' +
+          '<p class="eyebrow">Admin</p>' +
+          '<h1 class="auth-title h-serif">Admin sign in</h1>' +
+          '<p class="auth-sub">Enter your admin username and password to manage duas.</p>' +
+          '<div class="auth-form" id="adminLoginBox">' +
+            '<div class="alert alert-bad hidden auth-err" id="adminLoginErr" role="alert"></div>' +
+            '<div class="fgroup">' +
+              '<label class="flabel" for="admUser">Username</label>' +
+              '<input class="input" id="admUser" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Username" data-autofocus />' +
+            '</div>' +
+            '<div class="fgroup">' +
+              '<label class="flabel" for="admPass">Password</label>' +
+              '<div class="pw-wrap">' +
+                '<input class="input" id="admPass" type="password" name="password" autocomplete="current-password" placeholder="Password" />' +
+                '<button type="button" class="pw-toggle" id="admPwToggle" aria-label="Show password" aria-pressed="false">' + IC.eye + '</button>' +
+              '</div>' +
+            '</div>' +
+            '<button type="button" class="btn btn-primary" id="admSignInBtn">Sign in</button>' +
+          '</div>' +
+          '<p class="cred-hint">Default login — username <code>admin</code> · password <code>almaktabah2026</code></p>' +
+          '<div class="auth-links">' +
+            '<a class="link-plain" href="#/duas">← Back to Duas</a>' +
+            '<a class="link-plain" href="#/">Back to Home</a>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    var box = $('#adminLoginBox');
+    var doSignIn = function () {
+      var errBox = $('#adminLoginErr');
+      errBox.classList.add('hidden');
+      var ok = AdminAuth.signIn($('#admUser').value, $('#admPass').value);
+      if (!ok) {
+        errBox.textContent = 'Wrong username or password.';
+        errBox.classList.remove('hidden');
+        $('#admPass').value = '';
+        $('#admPass').focus();
+        return;
+      }
+      toast('Signed in.');
+      render('/admin', { force: true });
+    };
+    $('#admSignInBtn').addEventListener('click', doSignIn);
+    box.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); doSignIn(); } });
+    $('#admPwToggle').addEventListener('click', function () {
+      var inp = $('#admPass'), show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      this.innerHTML = show ? IC.eyeOff : IC.eye;
+      this.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      this.setAttribute('aria-pressed', String(show));
     });
   }
 
+  /* ---------- dashboard ---------- */
   function renderAdminBody() {
     var body = $('#adminBody'); if (!body) return;
-    if (state.ui.adminTab === 'cloud') { body.innerHTML = cloudPanelHtml(); bindCloudPanel(); return; }
-    body.innerHTML = duasAdminHtml();
-    bindDuasAdmin();
-  }
+    body.innerHTML =
+      '<div class="subtabs" role="tablist" aria-label="Admin sections">' +
+        '<button type="button" class="subtab' + (state.ui.adminTab === 'duas' ? ' is-on' : '') + '" data-at="duas" role="tab">Duas <span class="n">' + state.duas.length + '</span></button>' +
+        '<button type="button" class="subtab' + (state.ui.adminTab === 'backup' ? ' is-on' : '') + '" data-at="backup" role="tab">Backup &amp; restore</button>' +
+      '</div>' +
+      '<div id="adminPane"></div>';
+    $$('.subtab', body).forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.ui.adminTab = b.getAttribute('data-at');
+        renderAdminBody();
+      });
+    });
+    var pane = $('#adminPane');
+    if (state.ui.adminTab === 'backup') { renderBackupPane(pane); return; }
 
-  function duasAdminHtml() {
-    return (
+    pane.innerHTML =
       '<div class="toolbar">' +
         '<label class="field"><span class="field-ic">' + IC.search + '</span>' +
-          '<input id="adminSearch" type="search" placeholder="Search saved duas…" autocomplete="off" value="' + esc(state.ui.adminQ) + '" /></label>' +
+          '<input id="adminSearch" type="search" placeholder="Search duas…" autocomplete="off" value="' + esc(state.ui.adminQ) + '" /></label>' +
         '<div class="toolbar-right">' +
           '<select id="adminCat" class="select" aria-label="Filter by category"></select>' +
           '<span class="count" id="adminCount"></span>' +
+          '<button type="button" class="btn btn-primary" id="addDuaBtn">' + IC.plus + ' Add dua</button>' +
         '</div>' +
       '</div>' +
-      '<div id="adminTable"></div>'
-    );
-  }
-  function bindDuasAdmin() {
-    var s = $('#adminSearch'), c = $('#adminCat');
-    if (!s) return;
-    syncDuaCategories(c, state.ui.adminCat);
-    c.addEventListener('change', function () { state.ui.adminCat = c.value; fillAdminTable(); });
-    s.addEventListener('input', debounce(function () { state.ui.adminQ = s.value; fillAdminTable(); }, 120));
+      '<div id="adminTable"></div>';
+
+    $('#addDuaBtn').addEventListener('click', function () { openDuaForm(null); });
+    var sInput = $('#adminSearch'), cSelect = $('#adminCat');
+    syncDuaCategories(cSelect, state.ui.adminCat);
+    cSelect.addEventListener('change', function () { state.ui.adminCat = cSelect.value; fillAdminTable(); });
+    sInput.addEventListener('input', debounce(function () { state.ui.adminQ = sInput.value; fillAdminTable(); }, 120));
     fillAdminTable();
   }
+
   function fillAdminTable() {
     var box = $('#adminTable'), count = $('#adminCount');
     if (!box) return;
     var q = state.ui.adminQ, cat = state.ui.adminCat;
+    var nq = norm(q);
     var list = state.duas.filter(function (d) {
       if (cat !== 'ALL' && (d.category || '').trim() !== cat) return false;
       if (!q) return true;
-      var nq = norm(q);
       return fieldScore(nq, [[d.title, 10], [d.reference, 6], [d.category, 6], [d.transliteration, 5], [d.english_translation, 5]]) >= 0;
     });
-    count.textContent = state.duas.length + (state.duas.length === 1 ? ' dua' : ' duas');
+    if (count) count.textContent = state.duas.length + (state.duas.length === 1 ? ' dua' : ' duas');
+
     if (!state.duas.length) {
       box.innerHTML =
         '<div class="empty">' +
           '<span class="empty-ic">' + IC.heart + '</span>' +
           '<h2 class="empty-title">No duas yet</h2>' +
           '<p class="empty-sub">Add your first dua — it will appear in the reader straight away.</p>' +
-          '<button type="button" class="btn btn-primary" data-add-dua>' + IC.plus + ' Add first dua</button>' +
+          '<button type="button" class="btn btn-primary" id="emptyAddDuaBtn">' + IC.plus + ' Add first dua</button>' +
         '</div>';
-      var b = box.querySelector('[data-add-dua]'); if (b) b.onclick = function () { openDuaForm(null); };
+      $('#emptyAddDuaBtn').addEventListener('click', function () { openDuaForm(null); });
       return;
     }
-    if (!list.length) { box.innerHTML = '<div class="sr-group"><div class="sr-more">No dua matches your search.</div></div>'; return; }
+    if (!list.length) {
+      box.innerHTML = '<div class="sr-group"><div class="sr-more">No dua matches your search or category.</div></div>';
+      return;
+    }
     box.innerHTML =
       '<div class="card table-wrap"><table class="table"><thead><tr>' +
         '<th scope="col">Dua</th><th scope="col">Arabic</th><th scope="col">Meaning</th><th scope="col">Reference</th><th scope="col" style="text-align:right">Actions</th>' +
@@ -1757,8 +1762,11 @@ textarea.input.arabic{font-family:var(--font-ar);font-size:1.45rem;line-height:1
     };
   }
 
+  /* ---------- add / edit ---------- */
   function openDuaForm(dua) {
+    if (!AdminAuth.current()) { render('/admin', { force: true }); return; }
     var editing = !!dua;
+    editingDuaId = editing ? dua.id : null;
     var v = function (k) { return esc(dua ? (dua[k] || '') : ''); };
     var inner =
       '<div class="form-modal" id="duaForm">' +
@@ -1773,7 +1781,7 @@ textarea.input.arabic{font-family:var(--font-ar);font-size:1.45rem;line-height:1
           '<div class="fgroup"><label class="flabel" for="fTl">Transliteration <i>*</i></label><textarea class="input" id="fTl" rows="2" placeholder="Rabbi zidni ‘ilma">' + v('transliteration') + '</textarea></div>' +
           '<div class="fgroup"><label class="flabel" for="fEn">English translation <i>*</i></label><textarea class="input" id="fEn" rows="3" placeholder="My Lord, increase me in knowledge.">' + v('english_translation') + '</textarea></div>' +
           '<div class="fgroup"><label class="flabel" for="fRef">Reference or source <i>*</i></label><input class="input" id="fRef" type="text" value="' + v('reference') + '" placeholder="e.g. Surah Taha 20:114" /></div>' +
-          '<p class="hint">Saved ' + (Cloud.configured() ? 'to the cloud' : 'on this device') + ' and shown in the reader instantly.</p>' +
+          '<p class="hint">Saved on this device and shown in the Duas page straight away.</p>' +
         '</div>' +
         '<div class="modal-foot">' +
           '<button type="button" class="btn btn-ghost" data-close>Cancel</button>' +
@@ -1811,12 +1819,14 @@ textarea.input.arabic{font-family:var(--font-ar);font-size:1.45rem;line-height:1
   }
 
   function openDeleteConfirm(dua) {
+    if (!AdminAuth.current()) return;
+    pendingDeleteDua = dua.id;
     var inner =
       '<div class="modal-head"><div><p class="eyebrow">Delete</p><h2 class="modal-title">Remove this dua?</h2></div></div>' +
       '<div class="modal-body"><p class="muted" style="margin:0">“' + esc(dua.title) + '” will be permanently deleted. This cannot be undone.</p></div>' +
       '<div class="modal-foot">' +
         '<button type="button" class="btn btn-ghost" data-close>Cancel</button>' +
-        '<button type="button" class="btn btn-danger" id="duaDelBtn" data-autofocus>Delete permanently</button>' +
+        '<button type="button" class="btn btn-danger" id="duaDelBtn">Delete permanently</button>' +
       '</div>';
     openModal(modalShell(inner, 'modal-sm', 'Delete dua'));
     $('#duaDelBtn').addEventListener('click', function () {
@@ -1834,152 +1844,80 @@ textarea.input.arabic{font-family:var(--font-ar);font-size:1.45rem;line-height:1
   }
 
   function refreshAfterDuaChange() {
-    if (currentPath === '/admin') { renderAdmin(); }
-    else if (currentPath === '/duas') { renderDuas(); }
+    if (currentPath === '/admin') { render('/admin', { force: true }); }
+    else if (currentPath === '/duas') { render('/duas', { force: true }); }
     else if (currentPath === '/') { render('/', { force: true, keepScroll: true }); }
   }
 
-  /* ------------------------------------------------------------------
-     ADMIN — cloud panel
-     ------------------------------------------------------------------ */
-  var SQL_SCHEMA = "-- Run once in the Supabase SQL editor\n" +
-    "create extension if not exists \"uuid-ossp\";\n\n" +
-    "create table if not exists public.user_roles (\n" +
-    "  id uuid primary key default uuid_generate_v4(),\n" +
-    "  user_id uuid not null references auth.users(id) on delete cascade unique,\n" +
-    "  email text not null,\n" +
-    "  role text not null check (role in ('admin','reader')) default 'reader',\n" +
-    "  created_at timestamptz not null default now()\n" +
-    ");\n\n" +
-    "create table if not exists public.duas (\n" +
-    "  id uuid primary key default uuid_generate_v4(),\n" +
-    "  title text not null,\n" +
-    "  arabic_text text not null,\n" +
-    "  transliteration text not null,\n" +
-    "  english_translation text not null,\n" +
-    "  reference text not null,\n" +
-    "  category text,\n" +
-    "  created_by uuid references auth.users(id) on delete set null default auth.uid(),\n" +
-    "  created_at timestamptz not null default now(),\n" +
-    "  updated_at timestamptz not null default now()\n" +
-    ");\n\n" +
-    "create or replace function public.is_admin() returns boolean\n" +
-    "language sql security definer set search_path = public stable as $$\n" +
-    "  select exists (select 1 from public.user_roles where user_id = auth.uid() and role = 'admin');\n" +
-    "$$;\n\n" +
-    "alter table public.user_roles enable row level security;\n" +
-    "alter table public.duas enable row level security;\n\n" +
-    "create policy \"read own role\" on public.user_roles for select to authenticated using (user_id = auth.uid());\n" +
-    "create policy \"public read duas\" on public.duas for select to anon, authenticated using (true);\n" +
-    "create policy \"admin insert duas\" on public.duas for insert to authenticated with check (public.is_admin());\n" +
-    "create policy \"admin update duas\" on public.duas for update to authenticated using (public.is_admin()) with check (public.is_admin());\n" +
-    "create policy \"admin delete duas\" on public.duas for delete to authenticated using (public.is_admin());\n\n" +
-    "-- After creating your admin user in Authentication > Users, register the role:\n" +
-    "-- insert into public.user_roles (user_id, email, role) values ('<user-uuid>', 'you@example.com', 'admin');";
+  /* ---------- backup & restore (JSON files for moving duas to another device) ---------- */
+  function renderBackupPane(pane) {
+    pane.innerHTML =
+      '<div class="card backup-card">' +
+        '<h3>Backup &amp; restore</h3>' +
+        '<p>Duas are stored in this browser on this device. To move them to another device or browser, export a backup file here and import it there.</p>' +
+        '<div class="backup-row">' +
+          '<button type="button" class="btn btn-outline" id="exportDuasBtn">Export duas file</button>' +
+          '<button type="button" class="btn btn-outline" id="importDuasBtn">Import duas file</button>' +
+          '<input type="file" id="importDuasFile" accept="application/json,.json" class="hidden" />' +
+        '</div>' +
+        '<p class="hint" id="backupMsg">' + state.duas.length + (state.duas.length === 1 ? ' dua' : ' duas') + ' currently saved.</p>' +
+      '</div>';
 
-  function cloudPanelHtml() {
-    var c = store.get('alm_cloud', null);
-    var sess = Cloud.session();
-    var html = '';
-    if (!Cloud.configured()) {
-      html =
-        '<div class="card" style="padding:22px 24px;max-width:720px">' +
-          '<h2 class="h-serif" style="font-size:1.4rem;margin-bottom:4px">Connect a cloud database <span class="muted" style="font-family:var(--font-sans);font-size:.78rem;font-weight:600">(optional)</span></h2>' +
-          '<p class="hint" style="margin-bottom:14px">Without this, duas live only in this browser. Connect Supabase to sync duas across devices and protect edits with an admin account.</p>' +
-          '<div id="cloudForm">' +
-            '<div class="fgrid">' +
-              '<div class="fgroup"><label class="flabel" for="sbUrl">Project URL</label><input class="input" id="sbUrl" type="url" placeholder="https://your-project.supabase.co" value="" /></div>' +
-              '<div class="fgroup"><label class="flabel" for="sbKey">Anon public key</label><input class="input" id="sbKey" type="password" placeholder="eyJhbGciOiJIUzI1NiIs…" value="" /></div>' +
-            '</div>' +
-            '<div class="row row-end" style="margin-top:14px"><button type="button" class="btn btn-primary" id="cloudConnectBtn">Connect</button></div>' +
-          '</div>' +
-        '</div>';
-    } else if (!sess.isAdmin) {
-      html =
-        '<div class="card" style="padding:22px 24px;max-width:520px;margin-inline:auto">' +
-          '<h2 class="h-serif" style="font-size:1.5rem;margin-bottom:2px">Admin sign in</h2>' +
-          '<p class="hint" style="margin-bottom:14px">Connected to <code>' + esc((c && c.url) || '') + '</code>. Sign in with an administrator account to add, edit or delete duas.</p>' +
-          '<div class="alert alert-bad hidden" id="cloudErr" role="alert"></div>' +
-          '<div id="cloudSignIn">' +
-            '<div class="fgroup"><label class="flabel" for="sbEmail">Email</label><input class="input" id="sbEmail" type="email" autocomplete="email" /></div>' +
-            '<div class="fgroup"><label class="flabel" for="sbPass">Password</label><input class="input" id="sbPass" type="password" autocomplete="current-password" /></div>' +
-            '<div class="row" style="justify-content:space-between;margin-top:6px">' +
-              '<button type="button" class="btn btn-ghost btn-sm" id="cloudDisconnectBtn">Disconnect</button>' +
-              '<button type="button" class="btn btn-primary" id="cloudSignInBtn">Sign in</button>' +
-            '</div>' +
-          '</div>' +
-        '</div>';
-    } else {
-      html =
-        '<div class="card" style="padding:22px 24px;max-width:720px">' +
-          '<h2 class="h-serif" style="font-size:1.4rem;margin-bottom:2px">Cloud is active</h2>' +
-          '<p class="hint" style="margin-bottom:12px">Signed in as <strong>' + esc(sess.user && sess.user.email) + '</strong> · verified administrator. Duas are read from and saved to your Supabase project.</p>' +
-          '<div class="row"><button type="button" class="btn btn-outline btn-sm" id="cloudDisconnectBtn">Disconnect</button></div>' +
-        '</div>';
-    }
-    html +=
-      '<details style="margin-top:16px;max-width:720px"><summary style="cursor:pointer;font-weight:600;font-size:.86rem;color:var(--ink-2)">Database setup (SQL)</summary>' +
-        '<p class="hint" style="margin:8px 0">Run this once in the Supabase SQL editor, then add your admin user\'s role.</p>' +
-        '<pre class="sql" id="sqlBlock" style="font-family:var(--font-mono);font-size:.74rem;background:var(--paper-2);border:1px solid var(--line);border-radius:12px;padding:14px;overflow:auto;max-height:260px;line-height:1.5">' + esc(SQL_SCHEMA) + '</pre>' +
-        '<button type="button" class="btn btn-outline btn-sm" id="sqlCopyBtn" style="margin-top:8px">Copy SQL</button>' +
-      '</details>';
-    return html;
-  }
+    $('#exportDuasBtn').addEventListener('click', function () {
+      var data = JSON.stringify({ app: 'al-maktabah', type: 'duas', version: 1, exported: new Date().toISOString(), duas: state.duas }, null, 2);
+      var blob = new Blob([data], { type: 'application/json' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'al-maktabah-duas.json';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function () { try { URL.revokeObjectURL(a.href); } catch (e) {} }, 1500);
+      $('#backupMsg').textContent = 'Exported ' + state.duas.length + (state.duas.length === 1 ? ' dua' : ' duas') + ' to al-maktabah-duas.json.';
+      toast('Backup file created.');
+    });
 
-  function bindCloudPanel() {
-    var cf = $('#cloudForm');
-    if (cf) {
-      var doConnect = function () {
-        var url = $('#sbUrl').value.trim(), key = $('#sbKey').value.trim();
-        if (!url || !key) { toast('Enter both the project URL and the anon key.', true); return; }
-        Cloud.connect(url, key);
-        Cloud.refreshSession().then(function () {
-          toast('Cloud connected.');
-          return loadDuas();
-        }).then(function () { renderAdmin(); });
+    var fileInput = $('#importDuasFile');
+    $('#importDuasBtn').addEventListener('click', function () { fileInput.click(); });
+    fileInput.addEventListener('change', function () {
+      var f = fileInput.files && fileInput.files[0];
+      if (!f) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        try {
+          var parsed = JSON.parse(String(reader.result));
+          var incoming = Array.isArray(parsed) ? parsed : (parsed && parsed.duas);
+          if (!Array.isArray(incoming)) throw new Error('Not a duas backup file.');
+          var existing = localDuas(), seen = {};
+          existing.forEach(function (d) { seen[norm(d.title) + '|' + norm(d.reference || '')] = 1; });
+          var added = 0, skipped = 0;
+          incoming.forEach(function (d) {
+            var title = String(d && d.title || '').trim();
+            var ar = String(d && d.arabic_text || '').trim();
+            var tl = String(d && d.transliteration || '').trim();
+            var en = String(d && d.english_translation || '').trim();
+            var ref = String(d && d.reference || '').trim();
+            if (!title || !ar || !tl || !en || !ref) { skipped++; return; }
+            var key = norm(title) + '|' + norm(ref);
+            if (seen[key]) { skipped++; return; }
+            seen[key] = 1;
+            existing.push({
+              id: makeId(), title: title, category: String(d.category || '').trim() || null,
+              arabic_text: ar, transliteration: tl, english_translation: en, reference: ref,
+              created_at: d.created_at || new Date().toISOString(), updated_at: new Date().toISOString()
+            });
+            added++;
+          });
+          setLocalDuas(existing);
+          fileInput.value = '';
+          toast('Imported ' + added + ' dua' + (added === 1 ? '' : 's') + (skipped ? ' (' + skipped + ' skipped)' : '') + '.');
+          render('/admin', { force: true });
+        } catch (err) {
+          fileInput.value = '';
+          $('#backupMsg').textContent = 'Could not read that file — ' + ((err && err.message) || 'invalid backup.');
+          toast('Import failed.', true);
+        }
       };
-      $('#cloudConnectBtn').addEventListener('click', doConnect);
-      cf.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); doConnect(); } });
-    }
-    var si = $('#cloudSignIn');
-    if (si) {
-      var doSignIn = function () {
-        var err = $('#cloudErr'); err.classList.add('hidden');
-        var btn = $('#cloudSignInBtn'); btn.disabled = true;
-        Cloud.signIn($('#sbEmail').value.trim(), $('#sbPass').value).then(function () {
-          toast('Signed in as administrator.');
-          return loadDuas();
-        }).then(function () { renderAdmin(); }).catch(function (ex) {
-          err.textContent = (ex && ex.message) || 'Sign in failed.';
-          err.classList.remove('hidden');
-          btn.disabled = false;
-        });
-      };
-      $('#cloudSignInBtn').addEventListener('click', doSignIn);
-      si.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); doSignIn(); } });
-    }
-    var dc = $('#cloudDisconnectBtn');
-    if (dc) dc.addEventListener('click', function () {
-      Cloud.signOut().then(function () {
-        Cloud.disconnect();
-        toast('Cloud disconnected. Back to local mode.');
-        loadDuas().then(function () { renderAdmin(); });
-      });
+      reader.readAsText(f);
     });
-    var cp = $('#sqlCopyBtn');
-    if (cp) cp.addEventListener('click', function () {
-      var text = SQL_SCHEMA;
-      var done = function () { toast('SQL copied.'); };
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
-      else { fallbackCopy(text); done(); }
-    });
-  }
-  function fallbackCopy(text) {
-    try {
-      var ta = document.createElement('textarea');
-      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
-    } catch (e) {}
   }
 
   /* ------------------------------------------------------------------
@@ -2015,7 +1953,6 @@ textarea.input.arabic{font-family:var(--font-ar);font-size:1.45rem;line-height:1
     loadNames();
 
     Promise.all([loadQuran(), loadDuas()]).then(function () {
-      if (Cloud.configured()) Cloud.refreshSession().then(function () { /* session ready */ });
       render(pathFromHash(), { force: true });
     }).catch(function (err) {
       view.innerHTML = '<div class="container page"><div class="empty"><h2 class="empty-title">Could not start</h2><p class="empty-sub">' + esc(err && err.message) + '</p></div></div>';
