@@ -491,3 +491,26 @@ textarea.input.arabic{font-family:var(--font-ar);font-size:1.45rem;line-height:1
 .backup-card h3{font-family:var(--font-display);font-size:1.35rem;font-weight:700;margin:0}
 .backup-card p{margin:0;color:var(--ink-2);font-size:.88rem;line-height:1.55}
 @media (max-width:560px){.subtab{padding:6px 11px;font-size:.8rem}}
+
+/* ============================================================
+   QUR’AN: Surah / Juz’ views, full-surah text, playlist highlight
+   ============================================================ */
+.qview-bar{display:flex;justify-content:center;margin:0 0 20px}
+.reader.is-full .ayah-list{display:none}
+.reader:not(.is-full) .fullsurah{display:none}
+.fullsurah{margin:0 0 22px;padding:22px 26px 26px}
+.fs-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.fs-title{font-family:var(--font-display);font-size:1.5rem;font-weight:700;margin:2px 0 0;color:var(--ink)}
+.fs-actions{display:flex;gap:8px;flex-wrap:wrap}
+.fs-now{margin:10px 0 0;min-height:1.2em;font-size:.85rem;color:var(--ink-2)}
+.fs-text{font-family:var(--font-ar);font-size:var(--ar-size,2rem);line-height:2.6;color:var(--ink);text-align:justify;margin-top:12px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--paper)}
+.fs-ay{border-radius:8px;padding:2px 3px;transition:background .25s}
+.fs-ay.is-now{background:var(--gold-soft);box-shadow:0 0 0 3px var(--gold-soft)}
+.fs-num{display:inline-block;font-family:var(--font-sans);font-size:.42em;font-weight:700;color:var(--gold-ink);border:1px solid var(--gold-line);border-radius:999px;padding:.15em .55em;margin:0 .35em;vertical-align:middle}
+.juz-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 18px;margin:14px 0}
+.juz-tools .fs-now{margin:0}
+.juz-surah{margin-top:28px}
+.juz-su-head{margin-bottom:12px}
+.juz-su-title{font-family:var(--font-display);font-size:1.4rem;font-weight:700;margin:4px 0 0;color:var(--ink)}
+.juz-su-ar{font-family:var(--font-ar);font-size:1.15rem;font-weight:400;color:var(--accent);margin-inline-start:10px}
+.ayah.is-now{box-shadow:0 0 0 2px var(--gold-line)}
