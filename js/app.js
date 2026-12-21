@@ -299,7 +299,7 @@
   }
   function renderPage() {
     var params = new URLSearchParams(window.location.search);
-    setActiveTab(PAGE === 'surah' ? 'quran' : PAGE);
+    setActiveTab(PAGE === 'surah' || PAGE === 'juz' ? 'quran' : PAGE);
     try {
       if (PAGE === 'home') renderHome();
       else if (PAGE === 'names') {
@@ -308,6 +308,11 @@
         if (nn >= 1 && nn <= 99) setTimeout(function () { openNameModal(nn); }, 30);
       }
       else if (PAGE === 'quran') renderQuranIndex();
+      else if (PAGE === 'juz') {
+        var jn = parseInt(params.get('j'), 10);
+        if (!(jn >= 1 && jn <= 30)) { go('/quran'); return; }
+        renderJuz(jn);
+      }
       else if (PAGE === 'surah') {
         var sn = parseInt(params.get('s'), 10), sa = parseInt(params.get('a'), 10);
         if (!(sn >= 1 && sn <= 114)) { go('/quran'); return; }
@@ -648,28 +653,51 @@
       });
       return;
     }
+    var params = new URLSearchParams(window.location.search);
+    if (params.get('view') === 'juz' || params.get('view') === 'surah') state.ui.quranView = params.get('view');
+    var mode = state.ui.quranView === 'juz' ? 'juz' : 'surah';
+    state.ui.quranView = mode;
     view.innerHTML =
       '<div class="container page">' +
         '<div class="page-head">' +
-          '<p class="eyebrow" id="surahEyebrow">114 surahs · 6,236 ayat</p>' +
+          '<p class="eyebrow">114 surahs · 30 juz’ · 6,236 ayat</p>' +
           '<h1 class="page-title">The Noble Qur’an</h1>' +
           '<p class="page-ar" lang="ar" dir="rtl">الْقُرْآنُ الْكَرِيمُ</p>' +
-          '<p class="page-sub">Read any surah with Arabic, transliteration and English translation side by side.</p>' +
+          '<p class="page-sub">Read by surah or by juz’, with recitation for every ayah.</p>' +
         '</div>' +
-        '<div class="toolbar">' +
-          '<label class="field"><span class="field-ic">' + IC.search + '</span>' +
-            '<input id="surahSearch" type="search" placeholder="Search surah by name or number…" autocomplete="off" value="' + esc(state.ui.surahQ) + '" /></label>' +
-          '<div class="toolbar-right">' +
-            '<div class="seg" role="group" aria-label="Filter by revelation place">' +
-              '<button type="button" data-sf="all">All</button>' +
-              '<button type="button" data-sf="M">Meccan</button>' +
-              '<button type="button" data-sf="D">Medinan</button>' +
-            '</div>' +
-            '<span class="count" id="surahCount"></span>' +
-          '</div>' +
-        '</div>' +
-        '<div class="surah-grid" id="surahGrid"></div>' +
+        '<div class="qview-bar"><div class="seg" role="group" aria-label="Choose how to browse the Qur’an">' +
+          '<button type="button" data-qv="surah"' + (mode === 'surah' ? ' class="is-on"' : '') + '>Surah view</button>' +
+          '<button type="button" data-qv="juz"' + (mode === 'juz' ? ' class="is-on"' : '') + '>Juz’ view</button>' +
+        '</div></div>' +
+        '<div id="qBody"></div>' +
       '</div>';
+    $$('[data-qv]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.ui.quranView = b.getAttribute('data-qv');
+        $$('[data-qv]').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+        try { history.replaceState(null, '', 'quran.html?view=' + state.ui.quranView); } catch (err) {}
+        drawQuranBody();
+      });
+    });
+    drawQuranBody();
+  }
+  function drawQuranBody() {
+    var body = $('#qBody'); if (!body) return;
+    if (state.ui.quranView === 'juz') { body.innerHTML = juzGridHtml(); return; }
+    body.innerHTML =
+      '<div class="toolbar">' +
+        '<label class="field"><span class="field-ic">' + IC.search + '</span>' +
+          '<input id="surahSearch" type="search" placeholder="Search surah by name or number…" autocomplete="off" value="' + esc(state.ui.surahQ) + '" /></label>' +
+        '<div class="toolbar-right">' +
+          '<div class="seg" role="group" aria-label="Filter by revelation place">' +
+            '<button type="button" data-sf="all">All</button>' +
+            '<button type="button" data-sf="M">Meccan</button>' +
+            '<button type="button" data-sf="D">Medinan</button>' +
+          '</div>' +
+          '<span class="count" id="surahCount"></span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="surah-grid" id="surahGrid"></div>';
     bindSurahFilterButtons();
     fillSurahGrid();
     var input = $('#surahSearch');
@@ -731,7 +759,7 @@
       if (ayahAudio.paused) ayahAudio.play(); else ayahAudio.pause();
       return;
     }
-    stopAyahAudio();
+    stopAyahAudio(); stopPlaylist();
     var a = new Audio(btn.getAttribute('data-audio'));
     ayahAudio = a; ayahBtn = btn;
     a.addEventListener('play', function () { setPlayLabel(btn, true); });
@@ -739,6 +767,154 @@
     a.addEventListener('ended', function () { setPlayLabel(btn, false); });
     a.play().catch(function () { setPlayLabel(btn, false); toast('Could not play this ayah audio.', true); });
   }
+  /* ------------------------------------------------------------------
+     Recitation playlist (plays ayah audio one after another)
+     ------------------------------------------------------------------ */
+  function audioUrl(sn, an) { return AYAH_AUDIO_BASE + String(sn).padStart(3, '0') + String(an).padStart(3, '0') + '.mp3'; }
+  var playlist = null;
+  function stopPlaylist() {
+    var p = playlist; if (!p) return;
+    playlist = null;
+    if (p.audio) { p.audio.onended = null; p.audio.onerror = null; try { p.audio.pause(); } catch (e) {} }
+    if (p.ui && p.ui.onStop) p.ui.onStop();
+  }
+  function playlistAt(p, i) {
+    if (playlist !== p) return;
+    if (i >= p.items.length) { stopPlaylist(); return; }
+    p.idx = i; p.paused = false;
+    if (p.ui.onIndex) p.ui.onIndex(i);
+    var a = new Audio(p.items[i].url); p.audio = a;
+    a.onended = function () { playlistAt(p, i + 1); };
+    a.onerror = function () { if (playlist === p) { toast('Could not load the recitation. Check your connection.', true); stopPlaylist(); } };
+    a.play().catch(function () { if (playlist === p) { toast('Could not play the recitation.', true); stopPlaylist(); } });
+  }
+  function togglePlaylist(key, items, ui) {
+    var p = playlist;
+    if (p && p.key === key) {
+      if (p.paused) { p.paused = false; if (p.audio) p.audio.play().catch(function () {}); if (ui.onResume) ui.onResume(); }
+      else { p.paused = true; if (p.audio) p.audio.pause(); if (ui.onPause) ui.onPause(); }
+      return;
+    }
+    stopAyahAudio(); stopPlaylist();
+    playlist = { key: key, items: items, idx: 0, audio: null, paused: false, ui: ui };
+    playlistAt(playlist, 0);
+  }
+  function bindPlaylistControls(o) {
+    var mark = function (i) {
+      $$('.is-now', o.root).forEach(function (e) { e.classList.remove('is-now'); });
+      if (i < 0) return;
+      var el = o.el(i);
+      if (el) { el.classList.add('is-now'); try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }
+    };
+    var ui = {
+      onIndex: function (i) { o.playBtn.textContent = 'Pause'; o.stopBtn.disabled = false; o.nowEl.textContent = o.label(i); mark(i); },
+      onPause: function () { o.playBtn.textContent = 'Resume'; },
+      onResume: function () { o.playBtn.textContent = 'Pause'; },
+      onStop: function () { o.playBtn.textContent = o.startLabel; o.stopBtn.disabled = true; o.nowEl.textContent = ''; mark(-1); }
+    };
+    o.playBtn.addEventListener('click', function () { togglePlaylist(o.key, o.items, ui); });
+    o.stopBtn.addEventListener('click', function () { stopPlaylist(); });
+  }
+
+  /* ------------------------------------------------------------------
+     Juz’ (30 parts): where each juz starts, and its ayat per surah
+     ------------------------------------------------------------------ */
+  var JUZ_START = [[1,1],[2,142],[2,253],[3,92],[4,24],[4,148],[5,82],[6,111],[7,88],[8,41],[9,93],[11,6],[12,53],[15,1],[17,1],[18,75],[21,1],[23,1],[25,21],[27,56],[29,46],[33,31],[36,28],[39,32],[41,47],[46,1],[51,31],[58,1],[67,1],[78,1]];
+  function juzSegments(j) {
+    var st = JUZ_START[j - 1], en = j < 30 ? JUZ_START[j] : [115, 1];
+    var out = [], lastS = Math.min(en[0], 114);
+    for (var s = st[0]; s <= lastS; s++) {
+      var su = state.quran.surahs[s - 1];
+      var from = s === st[0] ? st[1] : 1;
+      var to = s === en[0] ? en[1] - 1 : su.c;
+      if (to >= from) out.push({ su: su, from: from, to: to });
+    }
+    return out;
+  }
+  function juzGridHtml() {
+    var cards = '';
+    for (var j = 1; j <= 30; j++) {
+      var segs = juzSegments(j), f = segs[0], l = segs[segs.length - 1], cnt = 0;
+      segs.forEach(function (sg) { cnt += sg.to - sg.from + 1; });
+      cards += '<a class="surah-card" href="juz.html?j=' + j + '">' +
+        '<span class="surah-no">' + j + '</span>' +
+        '<span class="surah-txt">' +
+          '<span class="surah-name">Juz’ ' + j + '</span>' +
+          '<span class="surah-mean">' + esc(f.su.en) + ' ' + f.su.n + ':' + f.from + ' — ' + esc(l.su.en) + ' ' + l.su.n + ':' + l.to + '</span>' +
+          '<span class="surah-meta"><span>' + cnt + ' ayat</span></span>' +
+        '</span>' +
+      '</a>';
+    }
+    return '<div class="surah-grid" id="juzGrid">' + cards + '</div>';
+  }
+  function renderJuz(j) {
+    if (!state.quran) {
+      view.innerHTML = '<div class="container page"><div class="boot"><div class="spinner"></div></div></div>';
+      loadQuran().then(function () { renderJuz(j); }).catch(function (err) {
+        view.innerHTML = '<div class="container page"><div class="empty"><h2 class="empty-title">Could not open the Qur’an</h2><p class="empty-sub">' + esc(err.message) + '</p></div></div>';
+      });
+      return;
+    }
+    if (!(j >= 1 && j <= 30)) { go('/quran'); return; }
+    var segs = juzSegments(j), f = segs[0], l = segs[segs.length - 1];
+    var prevJ = j > 1 ? j - 1 : 0, nextJ = j < 30 ? j + 1 : 0;
+    var sizeIdx = Math.max(0, Math.min(AR_SIZES.length - 1, state.settings.arSize));
+    var showTl = state.settings.showTl, showEn = state.settings.showEn;
+    var items = [], body = '', total = 0;
+    segs.forEach(function (sg) {
+      var su = sg.su;
+      body += '<section class="juz-surah">' +
+        '<header class="juz-su-head"><span class="eyebrow">Surah ' + su.n + ' · ' + (su.r === 'M' ? 'Meccan' : 'Medinan') + '</span>' +
+        '<h2 class="juz-su-title">' + esc(su.en) + ' <span class="juz-su-ar" lang="ar" dir="rtl">' + esc(su.ar) + '</span></h2></header>';
+      if (sg.from === 1 && su.n !== 1 && su.n !== 9) body += '<div class="basmala" lang="ar" dir="rtl">' + BASMALA + '</div>';
+      for (var a = sg.from; a <= sg.to; a++) {
+        var idx = a - 1, k = items.length;
+        var url = audioUrl(su.n, a);
+        items.push({ url: url, name: su.n + ':' + a });
+        body += '<article class="ayah card" id="jy-' + k + '">' +
+          '<p class="ayah-ar" lang="ar" dir="rtl">' + esc(su.a[idx]) + '<span class="ayah-medal" title="Ayah ' + a + '">' + a + '</span></p>' +
+          (su.tr[idx] ? '<p class="ayah-tl" lang="en">' + esc(su.tr[idx]) + '</p>' : '') +
+          '<p class="ayah-en">' + esc(su.e[idx]) + '</p>' +
+          '<button type="button" class="ayah-play" data-play="' + k + '" data-audio="' + url + '" aria-label="Listen to ayah ' + su.n + ':' + a + '">Listen</button>' +
+        '</article>';
+        total++;
+      }
+      body += '</section>';
+    });
+    view.innerHTML =
+      '<div class="container reader' + (showTl ? '' : ' hide-tl') + (showEn ? '' : ' hide-en') + '" id="readerRoot" style="--ar-size:' + AR_SIZES[sizeIdx] + 'rem">' +
+        '<div class="reader-top">' +
+          '<a class="btn btn-ghost btn-sm" href="quran.html?view=juz">' + IC.arrowL + ' All juz’</a>' +
+          '<div class="reader-pager">' +
+            (prevJ ? '<a class="btn btn-outline btn-sm" href="juz.html?j=' + prevJ + '">' + IC.arrowL + ' Juz’ ' + prevJ + '</a>' : '') +
+            '<span class="reader-pos">' + j + ' / 30</span>' +
+            (nextJ ? '<a class="btn btn-outline btn-sm" href="juz.html?j=' + nextJ + '">Juz’ ' + nextJ + ' ' + IC.arrowR + '</a>' : '') +
+          '</div>' +
+        '</div>' +
+        '<header class="card surah-head">' +
+          '<p class="eyebrow">Juz’ ' + j + ' of 30 · ' + total + ' ayat</p>' +
+          '<p class="surah-head-en"><strong>' + esc(f.su.en) + ' ' + f.su.n + ':' + f.from + '</strong> — <strong>' + esc(l.su.en) + ' ' + l.su.n + ':' + l.to + '</strong></p>' +
+        '</header>' +
+        '<div class="card juz-tools">' +
+          '<div class="fs-actions"><button type="button" class="btn btn-primary btn-sm" id="jzPlay">Play whole juz’</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" id="jzStop" disabled>Stop</button></div>' +
+          '<p class="fs-now" id="jzNow" aria-live="polite"></p>' +
+        '</div>' +
+        '<div id="juzBody">' + body + '</div>' +
+      '</div>';
+    bindPlaylistControls({
+      key: 'juz-' + j, items: items, playBtn: $('#jzPlay'), stopBtn: $('#jzStop'), nowEl: $('#jzNow'),
+      startLabel: 'Play whole juz’', root: $('#juzBody'),
+      el: function (i) { return document.getElementById('jy-' + i); },
+      label: function (i) { return 'Playing ' + items[i].name + ' · ' + (i + 1) + ' of ' + items.length; }
+    });
+    $('#juzBody').addEventListener('click', function (e) {
+      var pb = e.target.closest ? e.target.closest('.ayah-play') : null;
+      if (pb) toggleAyahAudio(pb);
+    });
+    try { window.scrollTo(0, 0); } catch (err) {}
+  }
+
   var BASMALA = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
   var io = null;
 
@@ -771,8 +947,13 @@
       '</article>';
     }).join('');
 
+    var fsItems = su.a.map(function (ar, idx) { return { url: audioUrl(n, idx + 1), name: 'Ayah ' + (idx + 1) }; });
+    var fullHtml = su.a.map(function (ar, idx) {
+      return '<span class="fs-ay" data-fs="' + (idx + 1) + '">' + esc(ar) + '<span class="fs-num">' + (idx + 1) + '</span></span> ';
+    }).join('');
+    var fullMode = new URLSearchParams(window.location.search).get('view') === 'full';
     view.innerHTML =
-      '<div class="container reader' + (showTl ? '' : ' hide-tl') + (showEn ? '' : ' hide-en') + '" id="readerRoot">' +
+      '<div class="container reader' + (showTl ? '' : ' hide-tl') + (showEn ? '' : ' hide-en') + (fullMode ? ' is-full' : '') + '" id="readerRoot">' +
         '<div class="reader-top">' +
           '<a class="btn btn-ghost btn-sm" href="quran.html">' + IC.arrowL + ' All surahs</a>' +
           '<div class="reader-pager">' +
@@ -798,12 +979,24 @@
             '<button type="button" class="toggle' + (showEn ? ' is-on' : '') + '" id="tgEn" aria-pressed="' + showEn + '"><span class="tg-check">' + IC.check + '</span><span>Translation</span></button>' +
           '</div>' +
           '<div class="tool-group">' +
+            '<div class="seg" role="group" aria-label="Reading layout">' +
+              '<button type="button" data-rv="verses"' + (fullMode ? '' : ' class="is-on"') + '>Verse by verse</button>' +
+              '<button type="button" data-rv="full"' + (fullMode ? ' class="is-on"' : '') + '>Full surah</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="tool-group">' +
             '<label class="jump" for="ayahJump"><span>Ayah</span>' +
               '<select id="ayahJump" class="select">' + ayahOptions + '</select>' +
             '</label>' +
           '</div>' +
         '</div>' +
-        '<div class="ayah-list" id="ayahList" style="--ar-size:' + AR_SIZES[sizeIdx] + 'rem">' + ayahsHtml + '</div>' +
+        '<section class="card fullsurah" aria-labelledby="fsTitle">' +
+          '<div class="fs-head"><div><p class="eyebrow">Whole surah</p><h2 class="fs-title" id="fsTitle">Full surah</h2></div>' +
+          '<div class="fs-actions"><button type="button" class="btn btn-primary btn-sm" id="fsPlay">Play whole surah</button><button type="button" class="btn btn-outline btn-sm" id="fsStop" disabled>Stop</button></div></div>' +
+          '<p class="fs-now" id="fsNow" aria-live="polite"></p>' +
+          '<div class="fs-text" id="fsText" lang="ar" dir="rtl">' + fullHtml + '</div>' +
+        '</section>' +
+        '<div class="ayah-list" id="ayahList"  style="--ar-size:' + AR_SIZES[sizeIdx] + 'rem">' + ayahsHtml + '</div>' +
         '<nav class="reader-end" aria-label="Surah navigation">' +
           (prev ? '<a class="pn" href="surah.html?s=' + prev.n + '"><span class="eyebrow">' + IC.arrowL + ' Previous</span><strong>' + esc(prev.en) + '</strong><span>' + esc(prev.t) + '</span></a>' : '<span class="pn pn-off"></span>') +
           (next ? '<a class="pn pn-next" href="surah.html?s=' + next.n + '"><span class="eyebrow">Next ' + IC.arrowR + '</span><strong>' + esc(next.en) + '</strong><span>' + esc(next.t) + '</span></a>' : '<span class="pn pn-off"></span>') +
@@ -835,6 +1028,19 @@
       state.settings.showEn = !state.settings.showEn; store.set('alm_settings', state.settings);
       root.classList.toggle('hide-en', !state.settings.showEn);
       this.classList.toggle('is-on', state.settings.showEn); this.setAttribute('aria-pressed', state.settings.showEn);
+    });
+    $$('[data-rv]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var full = b.getAttribute('data-rv') === 'full';
+        root.classList.toggle('is-full', full);
+        $$('[data-rv]').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+      });
+    });
+    bindPlaylistControls({
+      key: 'surah-' + n, items: fsItems, playBtn: $('#fsPlay'), stopBtn: $('#fsStop'), nowEl: $('#fsNow'),
+      startLabel: 'Play whole surah', root: $('#fsText'),
+      el: function (i) { return document.querySelector('#fsText .fs-ay[data-fs="' + (i + 1) + '"]'); },
+      label: function (i) { return 'Playing ayah ' + (i + 1) + ' of ' + fsItems.length; }
     });
     $('#ayahList').addEventListener('click', function (e) {
       var pb = e.target.closest ? e.target.closest('.ayah-play') : null;
